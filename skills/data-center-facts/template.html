@@ -546,7 +546,7 @@ Object.assign(BUILD, {
     words(b, 'h2', s.title, at + .15);
     explain(at, d, t => {
       const { x, y, w, h } = STAGE, T = d * .5;
-      const tw = WIDE ? 560 : 360, tx = WIDE ? x + 120 : x, ty = y + (WIDE ? 20 : 6), th = y + h - 6 - ty, ix = tx + 10, iw = tw - 20, base = ty + th - 10, full = th - 44;
+      const tw = WIDE ? 560 : 360, tx = WIDE ? x + 60 : x, ty = y + (WIDE ? 20 : 6), th = y + h - 6 - ty, ix = tx + 10, iw = tw - 20, base = ty + th - 10, full = th - 44;
       const f = smooth(.8, .8 + d * .26, t), part = smooth(T, T + .8, t), hh = full * f, sl = full * s.slice.value / s.full.value;
       box(tx, ty, tw, th, 26, '#0f1c33', DIM, 5);
       g.save(); g.beginPath(); g.roundRect(ix, ty + 10, iw, th - 20, 18); g.clip();
@@ -558,7 +558,7 @@ Object.assign(BUILD, {
       if (f > 0) surface(base - hh, base + 10, mix(C.teal, '#1f7f78', part), 5);
       if (part > 0) faded(part, () => { g.fillStyle = C.orange; g.fillRect(ix, base - sl, iw, sl + 10); });
       g.restore();
-      const lx = tx + tw + (WIDE ? 110 : 44), lw = x + w - lx, big = WIDE ? 84 : 60, small = WIDE ? 38 : 34;
+      const lx = tx + tw + (WIDE ? 90 : 44), lw = x + w - lx, big = WIDE ? 84 : 60, small = WIDE ? 36 : 34;
       const mark = (yy, c) => { g.strokeStyle = c; g.lineWidth = 5; g.beginPath(); g.moveTo(tx + tw + 8, yy); g.lineTo(lx - 14, yy); g.stroke(); };
       faded(smooth(.6, 1, t), () => {
         mark(base - full, C.teal);
