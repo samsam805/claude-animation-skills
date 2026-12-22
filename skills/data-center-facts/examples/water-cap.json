@@ -1,0 +1,9 @@
+{
+  "scenes": [
+    {"type": "hook", "title": "Heard a data center would drain the river?", "claim": "\"IT'LL DRAIN THE RIVER!\"", "answer": "Let's check the draft rules.", "wave": false},
+    {"type": "number", "badge": "THE RULE", "title": "Bullhead City's draft caps any data center at", "value": 15, "unit": "acre-feet of water a year", "note": "about 4.89 million gallons", "source": "City of Bullhead City draft ordinance, Nov. 23, 2026. Not final."},
+    {"type": "compare", "badge": "FOR SCALE", "title": "Next to the city's 2025 Colorado River order", "bars": [{"label": "City river order", "value": 13730, "show": "13,730 acre-feet"}, {"label": "A data center at the cap", "value": 15, "show": "15 acre-feet"}], "result": "about 0.1%", "source": "U.S. Bureau of Reclamation, 2025 Bullhead City water order"},
+    {"type": "checklist", "badge": "NEIGHBORS", "title": "Also in the draft", "items": ["Closed-loop cooling", "Half a mile from existing homes", "A bond worth 10% of construction"], "source": "City of Bullhead City draft ordinance, Nov. 23, 2026. Not final."},
+    {"type": "end"}
+  ]
+}

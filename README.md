@@ -1,5 +1,7 @@
 # Claude animation skills
 
+This is a fork of [artemnovitckii/claude-animation-skills](https://github.com/artemnovitckii/claude-animation-skills) (MIT). It adds `/data-center-facts`, turns off HyperFrames' usage reporting by default, and installs GSAP from npm with a pinned checksum.
+
 Type `/ps2 grandma outruns the cops` in Claude Code and get a finished vertical animation. No footage, no editing app, and everything renders on your own computer.
 
 ![All the styles, looping: ps2, sims, roblox, anthropic, vox, low-poly, minecraft, zach-3d-films, kurzgesagt, dan-koe, stick-figure, map-route, breakdown, graph, minimalistic-graphics](docs/all-styles.gif)
@@ -8,6 +10,7 @@ Type `/ps2 grandma outruns the cops` in Claude Code and get a finished vertical 
 
 | Skill | What it makes | Try it with |
 |---|---|---|
+| `/data-center-facts` | A sourced explainer: counting numbers, cooling diagrams, a source line on every fact; vertical or widescreen | `what's in the draft noise rules` |
 | `/ps2` **new** | A PlayStation-2-era game scene with a radar, wanted stars and MISSION PASSED | `grandma outruns the cops` |
 | `/sims` **new** | A 2004 life-sim: cut-away house, floating crystal, need bars | `my Sim tries to make toast` |
 | `/roblox` **new** | A blocky game-world story with one-word captions | `the floor is lava, at school` |
@@ -30,7 +33,7 @@ You need macOS or Linux with **ffmpeg**, **Node.js 18+** and **Python 3.9+**.
 
 ```bash
 brew install ffmpeg node        # if you don't have them
-git clone https://github.com/artemnovitckii/claude-animation-skills.git ~/claude-animation-skills
+git clone https://github.com/samsam805/claude-animation-skills.git ~/claude-animation-skills
 cd ~/claude-animation-skills && ./install.sh
 ```
 
@@ -44,7 +47,7 @@ Then open Claude Code anywhere and type a skill's name with your idea.
 
 ## What to expect
 
-- **Most skills are quick.** You get an mp4 (1080x1920, 30 fps, no sound) and a contact sheet with Instagram's safe area marked. The 2D ones render in about 10 seconds, the 3D ones in about 1.5 to 2.5 minutes.
+- **Most skills are quick.** You get an mp4 (1080x1920, 30 fps, no sound; `/data-center-facts` also does 1920x1080) and a contact sheet with Instagram's safe area marked. The 2D ones render in about 10 seconds, the 3D ones in about 1.5 to 2.5 minutes.
 - **The new five come with a kit of parts:** people, cars, rooms, worlds and paper, listed in each `SKILL.md`. Changing the words is quick. For your own story, Claude keeps the kit and writes a new scene, so plan on a few rounds.
 - **`/stick-figure` and `/zach-3d-films` are full explainer reels** with a script, a voiceover and timed captions. Plan on a working session, not one command.
 

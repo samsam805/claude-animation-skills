@@ -1,0 +1,642 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'Inter';font-weight:500;src:url(fonts/inter-500-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-weight:600;src:url(fonts/inter-600-normal.woff2) format('woff2')}
+@font-face{font-family:'Inter';font-weight:700;src:url(fonts/inter-700-normal.woff2) format('woff2')}
+*{margin:0;padding:0;box-sizing:border-box}
+:root{--bg:#0c1728;--card:#1b2a48;--orange:#f5a13a;--teal:#2ec4a9;--red:#cb4b4d;--white:#f0f0f0;--grey:#96a0b2}
+html,body{width:__W__px;height:__H__px;overflow:hidden;background:var(--bg)}
+#root{position:relative;width:__W__px;height:__H__px;overflow:hidden;background:var(--bg);color:var(--white);font-family:'Inter';font-weight:700}
+canvas{position:absolute;left:0;top:0}
+.scene{position:absolute;inset:0;opacity:0}
+/* everything that must be read stays inside y 240-1500 in the tall size: Instagram covers the rest */
+.body{position:absolute;left:100px;right:100px;top:240px;height:1130px;display:flex;flex-direction:column;align-items:center;text-align:center}
+.src{position:absolute;left:100px;right:100px;bottom:420px;font:500 28px/1.35 'Inter';color:var(--grey);text-align:center;text-wrap:balance}
+.badge{background:var(--orange);color:var(--bg);font-size:36px;line-height:68px;border-radius:34px;padding:0 30px;margin-bottom:36px;white-space:nowrap}
+h1{font-size:88px;line-height:1.12;letter-spacing:-.025em;text-wrap:balance}
+h2{font-size:58px;line-height:1.18;letter-spacing:-.015em;text-wrap:balance}
+h1 .w,h2 .w{display:inline-block}
+.accent{font-size:64px;line-height:1.18;color:var(--teal);text-wrap:balance}
+.claim{background:var(--red);border-radius:24px;padding:30px 44px;font-size:52px;line-height:1.2;margin-top:48px}
+.big{font-size:250px;line-height:1;letter-spacing:-.05em;color:var(--teal);font-variant-numeric:tabular-nums;white-space:nowrap}
+.unit{font-size:54px;line-height:1.2}
+.note{font:500 40px/1.35 'Inter';color:var(--grey);text-wrap:balance}
+.card{background:var(--card);border-radius:28px;padding:32px 40px}
+.gap{flex:none}
+.lower{position:absolute;left:0;width:880px;display:flex;flex-direction:column;align-items:center}
+/* widescreen: words on the left, the picture or the numbers on the right */
+.wide .body{top:80px;height:700px;width:800px;right:auto;justify-content:center;align-items:flex-start;text-align:left}
+.wide .body.right{left:980px;width:840px;align-items:center;text-align:center}
+.wide .body.mid{left:260px;width:1400px;align-items:center;text-align:center}
+.wide .body.top{top:52px;height:auto;width:1720px;align-items:center;text-align:center}
+.wide .body.top .badge{margin-bottom:18px;font-size:30px;line-height:52px}
+.wide .src{bottom:236px;font-size:26px}
+.wide h1{font-size:84px}
+.wide .lower{position:static;width:auto;align-items:inherit}
+.wide .scale,.wide .bar,.wide .item{width:840px}
+.wide #draft{top:28px}
+.scale{position:relative;width:880px;height:190px}
+.scale .track{position:absolute;left:0;right:0;top:62px;height:44px;border-radius:22px;background:var(--card)}
+.scale .band{position:absolute;top:62px;height:44px;border-radius:22px}
+.scale .tick{position:absolute;top:124px;width:100px;margin-left:-50px;font:500 28px 'Inter';color:var(--grey);text-align:center}
+.scale .val{position:absolute;top:0;width:360px;margin-left:-180px;font-size:40px;text-align:center;white-space:nowrap}
+.bar{width:880px;text-align:left;margin-bottom:44px}
+.bar .t{display:flex;justify-content:space-between;align-items:baseline;gap:24px;font:500 38px/1.25 'Inter';margin-bottom:16px}
+.bar .t b{font-weight:700;white-space:nowrap}
+.bar .track{height:72px;border-radius:14px;background:var(--card);overflow:hidden}
+.bar .fill{height:100%;width:0;min-width:5px}
+.item{display:flex;align-items:center;gap:32px;width:880px;text-align:left;margin-bottom:24px;font-weight:600;font-size:46px;line-height:1.22}
+.item svg{flex:none}
+.period{font-size:44px;color:var(--orange)}
+.link{font-size:50px;color:var(--teal);white-space:nowrap}
+#draft{position:absolute;top:150px;left:0;right:0;text-align:center;font:600 28px 'Inter';letter-spacing:.06em;color:var(--orange)}
+</style></head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="__DURATION__" data-fps="30" data-width="__W__" data-height="__H__">
+<canvas id="bg" width="__W__" height="__H__"></canvas>
+<div id="scenes"></div>
+<div id="draft"></div>
+<!-- canvas text needs every weight loaded before the first frame -->
+<div aria-hidden="true" style="position:absolute;opacity:0;font-family:Inter"><i style="font:500 9px Inter">a</i><i style="font:600 9px Inter">a</i><i style="font:700 9px Inter">a</i></div>
+<script src="vendor/gsap.min.js"></script>
+<script>
+(function () {
+const SPEC = __SPEC__;
+const DUR = __DURATION__;
+const W = __W__, H = __H__, WIDE = W > H, COL = WIDE ? 840 : 880;    // COL: width of the column the numbers sit in
+if (WIDE) document.documentElement.classList.add('wide');
+const gsap = window.gsap;
+const tl = gsap.timeline({ paused: true });
+const C = { bg: '#0c1728', card: '#1b2a48', orange: '#f5a13a', teal: '#2ec4a9', white: '#f0f0f0', grey: '#96a0b2' };
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const smooth = (a, b, x) => { const p = clamp((x - a) / (b - a)); return p * p * (3 - 2 * p); };
+const lerp = (a, b, p) => a + (b - a) * p;
+const mix = (a, b, p) => gsap.utils.interpolate(a, b, p);
+const fmt = (x, dec = 0) => x.toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+const places = x => (String(x).split('.')[1] || '').length;
+const range = r => r[0] === r[1] ? fmt(r[0], places(r[0])) : `${r[0]}–${r[1]}`;
+
+// ---------- building blocks ----------
+const root = document.getElementById('scenes');
+function el(parent, cls, text, tag = 'div') {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  parent.appendChild(e);
+  return e;
+}
+const gap = (parent, h) => { el(parent, 'gap').style.height = h + 'px'; };
+// rise and fade in, the one entrance everything shares
+const rise = (e, at, d = .5) => tl.fromTo(e, { opacity: 0, y: 44 }, { opacity: 1, y: 0, duration: d, ease: 'power3.out' }, at);
+// a headline that lands word by word
+function words(parent, tag, text, at) {
+  const h = el(parent, '', null, tag);
+  text.split(/\s+/).forEach((w, i) => {
+    if (i) h.appendChild(document.createTextNode(' '));
+    rise(el(h, 'w', w, 'span'), at + i * .06, .45);
+  });
+  return h;
+}
+function count(e, from, to, at, d, dec, prefix = '', suffix = '') {
+  const st = { v: from };
+  const show = () => { e.textContent = prefix + fmt(st.v, dec) + suffix; };
+  // hold the widest state's size so the number never jumps or runs off the frame
+  e.textContent = prefix + fmt(Math.abs(to) > Math.abs(from) ? to : from, dec) + suffix;
+  const room = e.parentElement.clientWidth;
+  if (e.scrollWidth > room) e.style.fontSize = Math.floor(parseFloat(getComputedStyle(e).fontSize) * room / e.scrollWidth) + 'px';
+  show();
+  tl.to(st, { v: to, duration: d, ease: 'power2.inOut', onUpdate: show }, at);
+}
+
+// ---------- canvas pictures ----------
+const cv = document.getElementById('bg'), g = cv.getContext('2d');
+const RIDGE = [[0, 150], [90, 96], [170, 128], [265, 40], [330, 84], [395, 58], [500, 140], [610, 104], [690, 134], [800, 62], [850, 88], [925, 30], [1010, 100], [1080, 74]];
+function ridge(points, x0, y0, sx, sy, h, color) {
+  g.fillStyle = color; g.beginPath(); g.moveTo(x0, y0 + h);
+  for (const [x, y] of points) g.lineTo(x0 + x * sx, y0 + y * sy);
+  g.lineTo(x0 + 1080 * sx, y0 + h); g.closePath(); g.fill();
+}
+const FAR = RIDGE.map(([x, y]) => [1080 - x, y]).reverse();
+// the ground under every scene: ridges, the river, and a sun that crosses as the video plays (the progress bar)
+const GY = WIDE ? 850 : 1570, BAR = H - (WIDE ? 44 : 100), SX = W / 1080;
+function ground(t) {
+  const p = clamp(t / DUR), end = W - 60;
+  g.fillStyle = C.bg; g.fillRect(0, 0, W, H);
+  ridge(FAR, 0, GY, SX, WIDE ? .6 : .8, H - GY, '#111f36');
+  ridge(RIDGE, 0, GY + (WIDE ? 40 : 80), SX, WIDE ? .6 : .8, H - GY - (WIDE ? 40 : 80), '#16263f');
+  g.fillStyle = '#122a3d'; g.fillRect(0, BAR - 40, W, H - BAR + 40);
+  g.lineCap = 'round'; g.lineWidth = 4;
+  for (let i = 0; i < 9; i++) {
+    const y = BAR + (WIDE ? 14 + (i % 2) * 14 : 30 + (i % 3) * 24), x = (60 + i * 118) * SX + 16 * Math.sin(t * .9 + i * 1.7), w = 46 + 18 * Math.sin(t * 1.3 + i);
+    g.strokeStyle = 'rgba(46,196,169,.28)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w, y); g.stroke();
+  }
+  g.fillStyle = C.card; g.fillRect(60, BAR - 4, end - 60, 8);
+  g.fillStyle = C.orange; g.fillRect(60, BAR - 4, (end - 60) * p, 8);
+  g.beginPath(); g.arc(60 + (end - 60) * p, BAR, 15, 0, 7); g.fill();
+}
+// a sound wave: rough and tall when loud, small and even when quiet (loud 1..0)
+function wave(cx, cy, w, amp, loud, t, alpha) {
+  g.save(); g.globalAlpha = alpha; g.lineCap = 'round'; g.lineWidth = 10;
+  g.strokeStyle = mix(C.teal, C.orange, loud);
+  const n = 45, step = w / (n - 1);
+  for (let i = 0; i < n; i++) {
+    const u = i / (n - 1), env = Math.sin(Math.PI * u);
+    const even = .62 + .38 * Math.sin(i * .55 - t * 5);
+    const rough = .45 + .55 * Math.abs(Math.sin(i * 2.4 + t * 9) * Math.cos(i * 1.1 - t * 6));
+    const h = Math.max(5, amp * env * lerp(even, rough, loud));
+    const x = cx - w / 2 + i * step;
+    g.beginPath(); g.moveTo(x, cy - h); g.lineTo(x, cy + h); g.stroke();
+  }
+  g.restore();
+}
+// the day-to-night panel: n is 0 at noon, 1 deep in the night
+function sky(x, y, w, h, n, t, alpha, withHome = true) {
+  g.save(); g.globalAlpha = alpha; g.beginPath(); g.roundRect(x, y, w, h, 32); g.clip();
+  const gr = g.createLinearGradient(0, y, 0, y + h), dusk = Math.sin(Math.PI * n);
+  gr.addColorStop(0, mix(mix('#2f6f9c', '#2c3563', smooth(0, .6, n)), '#152342', smooth(.5, 1, n)));
+  gr.addColorStop(1, mix(mix('#9fc6cf', '#f5a13a', dusk), '#2b3d66', smooth(.6, 1, n)));
+  g.fillStyle = gr; g.fillRect(x, y, w, h);
+  for (let i = 0; i < 36; i++) {
+    const a = smooth(.6, 1, n) * (.45 + .4 * Math.sin(t * 2 + i * 2.1));
+    g.fillStyle = `rgba(240,240,240,${Math.max(0, a)})`;
+    g.beginPath(); g.arc(x + w * ((i * .618) % 1), y + 14 + h * .5 * ((i * .755 + .1) % 1), i % 4 ? 2 : 3.5, 0, 7); g.fill();
+  }
+  g.fillStyle = C.orange; g.beginPath(); g.arc(x + w * lerp(.62, .84, n), y + lerp(90, h + 70, smooth(0, .75, n)), 52, 0, 7); g.fill();
+  const mx = withHome ? .2 : .5, my = y + lerp(h + 60, 104, smooth(.5, 1, n));
+  g.fillStyle = '#e8ecf4'; g.beginPath(); g.arc(x + w * mx, my, 42, 0, 7); g.fill();
+  g.fillStyle = mix('#2c3563', '#182747', smooth(.5, 1, n)); g.beginPath(); g.arc(x + w * mx + 20, my - 12, 36, 0, 7); g.fill();
+  ridge(RIDGE, x, y + h * .5, w / 1080, .8, h * .5, mix('#4b5f7d', '#22345a', n));
+  g.fillStyle = mix('#33455f', '#1a2845', n); g.fillRect(x, y + h - 66, w, 66);
+  if (!withHome) { g.restore(); return; }
+  // a home, with its window coming on after dark
+  const hx = x + w * .56, hy = y + h - 66;
+  g.fillStyle = mix('#dfe4ea', '#3a4f7a', n); g.fillRect(hx, hy - 78, 168, 78);
+  g.fillStyle = mix('#a8553f', '#30446d', n); g.beginPath(); g.moveTo(hx - 20, hy - 76); g.lineTo(hx + 84, hy - 138); g.lineTo(hx + 188, hy - 76); g.closePath(); g.fill();
+  g.fillStyle = mix('#7f95ab', C.orange, smooth(.55, .8, n)); g.fillRect(hx + 28, hy - 56, 38, 32); g.fillRect(hx + 102, hy - 56, 38, 32);
+  g.restore();
+}
+
+// ---------- scenes ----------
+const pictures = [];                       // [start, end, draw(t since start, alpha)]
+const BUILD = {
+  hook(b, r, s, at, d) {
+    words(b, 'h1', s.title, at + .05);
+    if (s.claim) rise(el(b, 'claim', s.claim), at + .8);
+    const turn = s.turn != null ? s.turn : d * .5;           // when the answer lands and the wave settles
+    const a = el(b, 'accent', s.answer || '');
+    a.style.cssText = WIDE || s.wave === false ? 'margin-top:44px' : 'position:absolute;left:0;right:0;top:930px';
+    if (s.answer) rise(a, at + turn);
+    if (s.wave !== false) pictures.push([at, at + d, (t, al) => {
+      const q = s.answer ? smooth(turn - .1, turn + 1.1, t) : 0;
+      wave(WIDE ? 1400 : 540, WIDE ? 430 : 1000, WIDE ? 800 : 860, lerp(125, 38, q), 1 - q, t, al * smooth(.2, .8, t));
+    }]);
+  },
+  number(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    if (!WIDE) gap(b, 60);
+    const n = el(r, 'big'); rise(n, at + .5);
+    count(n, 0, s.value, at + .6, Math.min(1.5, d * .4), places(s.value), s.prefix, s.suffix);
+    rise(el(r, 'unit', s.unit), at + .8);
+    if (s.note) { gap(r, 64); rise(el(r, 'card note', s.note), at + Math.min(2.2, d * .5)); }
+  },
+  // a measured drop in noise: the count, the wave shrinking, and the before and after ranges on one decibel scale
+  drop(b, r, s, at, d) {
+    const T = Math.min(1.8, d * .3), TD = 1.6;
+    words(b, 'h2', s.title, at + .15);
+    gap(b, 30);
+    const n = el(b, 'big'); n.style.fontSize = '190px'; rise(n, at + .5);
+    count(n, 0, s.value, at + T, TD, places(s.value), s.prefix, s.suffix != null ? s.suffix : ' dB');
+    rise(el(b, 'unit', s.unit || 'quieter'), at + .6);
+    if (WIDE) gap(r, 250);                                   // the wave sits here
+    const lower = el(r, 'lower'); lower.style.top = '800px';
+    const sc = el(lower, 'scale');
+    const lo = Math.floor(Math.min(...s.before, ...s.after) / 10) * 10 - 10, hi = Math.ceil(Math.max(...s.before, ...s.after) / 10) * 10 + 10;
+    const px = v => (v - lo) / (hi - lo) * COL, wd = r => Math.max(44, px(r[1]) - px(r[0])), mid = r => px((r[0] + r[1]) / 2);
+    el(sc, 'track');
+    for (let v = lo + 10; v < hi; v += 10) el(sc, 'tick', String(v)).style.left = px(v) + 'px';
+    const u = s.scale_unit || 'dBA';
+    const ghost = el(sc, 'band'), band = el(sc, 'band'), val = el(sc, 'val');
+    ghost.style.cssText = `left:${mid(s.before) - wd(s.before) / 2}px;width:${wd(s.before)}px;border:3px dashed ${C.orange};opacity:0`;
+    rise(sc, at + .9);
+    const st = { p: 0 };
+    const move = () => {
+      const p = st.p, w = lerp(wd(s.before), wd(s.after), p), m = lerp(mid(s.before), mid(s.after), p);
+      band.style.left = m - w / 2 + 'px'; band.style.width = w + 'px'; band.style.background = mix(C.orange, C.teal, p);
+      val.style.left = clamp(m, 180, COL - 180) + 'px'; val.style.color = mix(C.orange, C.teal, p);
+      val.textContent = p < .5 ? `Before: ${range(s.before)} ${u}` : `After: ${range(s.after)} ${u}`;
+    };
+    move();
+    tl.to(st, { p: 1, duration: TD, ease: 'power2.inOut', onUpdate: move }, at + T);
+    tl.to(ghost, { opacity: .8, duration: .4 }, at + T + .3);
+    if (s.note) rise(el(lower, 'note', s.note), at + T + TD + .1);
+    pictures.push([at, at + d, (t, al) => {
+      const q = smooth(T, T + TD, t);
+      wave(WIDE ? 1400 : 540, WIDE ? 270 : 938, WIDE ? 780 : 820, lerp(WIDE ? 105 : 80, (WIDE ? 105 : 80) * (s.loudness != null ? s.loudness : .5), q), 1 - q, t, al * smooth(.4, 1, t));
+    }]);
+  },
+  // a daytime and an overnight limit, as the sky goes dark over a home
+  limits(b, r, s, at, d) {
+    const T = d * .42, TD = 1.5;
+    words(b, 'h2', s.title, at + .15);
+    if (WIDE) gap(b, 36);
+    const low = el(b, 'lower'); low.style.top = '690px';
+    const p = el(low, 'period', s.day_label || 'Daytime limit'); rise(p, at + .5);
+    const n = el(low, 'big'); n.style.fontSize = '200px'; n.style.margin = '10px 0'; rise(n, at + .6);
+    count(n, s.day, s.night, at + T, TD, Math.max(places(s.day), places(s.night)), '', s.suffix != null ? s.suffix : ' dB');
+    if (s.note) rise(el(low, 'note', s.note), at + .9);
+    const st = { q: 0 };
+    tl.to(st, { q: 1, duration: TD, ease: 'none', onUpdate: () => { p.textContent = st.q < .5 ? (s.day_label || 'Daytime limit') : (s.night_label || 'Overnight limit'); } }, at + T);
+    pictures.push([at, at + d, (t, al) => sky(...(WIDE ? [980, 190, 840, 480] : [100, 520, 880, 370]), smooth(T - .3, T + TD, t), t, al * smooth(.3, .8, t))]);
+  },
+  compare(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    if (!WIDE) gap(b, 64);
+    const max = Math.max(...s.bars.map(x => x.value));
+    s.bars.forEach((x, i) => {
+      const e = el(r, 'bar'), t = el(e, 't'), f = el(el(e, 'track'), 'fill');
+      el(t, '', x.label, 'span'); el(t, '', x.show || fmt(x.value, places(x.value)), 'b');
+      f.style.background = C[x.color] || (i ? C.teal : C.orange); f.style.borderRadius = '14px';
+      rise(e, at + .5 + i * .5);
+      tl.to(f, { width: x.value / max * 100 + '%', duration: 1.1, ease: 'power3.out' }, at + .8 + i * .5);
+    });
+    if (s.result) { gap(r, 40); const z = el(r, 'big', s.result); z.style.fontSize = '130px'; rise(z, at + Math.min(2.4, d * .45)); }
+    if (s.note) { gap(r, 16); rise(el(r, 'note', s.note), at + Math.min(2.6, d * .5)); }
+  },
+  checklist(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    if (!WIDE) gap(b, 60);
+    const every = s.every != null ? s.every : Math.min(1, (d - 2) / s.items.length);
+    s.items.forEach((x, i) => {
+      const e = el(r, 'card item');
+      e.insertAdjacentHTML('beforeend', '<svg width="72" height="72" viewBox="0 0 72 72" fill="none" stroke="#2ec4a9" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><circle cx="36" cy="36" r="31"/><path d="M22 37l10 10 19-21"/></svg>');
+      el(e, '', x, 'span');
+      const t0 = at + .6 + i * every;
+      rise(e, t0);
+      const ck = e.querySelector('path');
+      tl.fromTo(ck, { strokeDasharray: 50, strokeDashoffset: 50 }, { strokeDashoffset: 0, duration: .35, ease: 'power2.out' }, t0 + .3);
+    });
+    if (s.note) { gap(r, 24); rise(el(r, 'note', s.note), at + .8 + s.items.length * every); }
+  },
+  end(b, r, s, at) {
+    const B = SPEC.brand;
+    if (!WIDE) gap(b, 90);
+    words(b, 'h1', B.name, at + .05);
+    gap(b, 28); const by = el(b, 'note', B.by); by.style.cssText = `color:${C.orange};font-weight:600`; rise(by, at + .4);
+    gap(b, WIDE ? 50 : 110);
+    if (B.link) {
+      const l = el(b, 'note', s.link_label || B.link_label); l.style.color = C.white; rise(l, at + .7);
+      gap(b, 14); rise(el(b, 'link', B.link), at + .8);
+    }
+    gap(b, WIDE ? 50 : 90); rise(el(b, 'note', B.note), at + 1.1);
+  },
+};
+
+// ---------- explainer pictures ----------
+// These fill the whole stage under the title. They are drawings of how a thing works, so they carry no numbers of
+// their own: anything a viewer could quote comes from the spec, next to its source.
+const STAGE = WIDE ? { x: 100, y: 225, w: 1720, h: 570 } : { x: 100, y: 500, w: 880, h: 870 };
+const DIM = '#4a5a78', PIPE = 14;
+function txt(s, x, y, size, o = {}) {
+  g.font = `${o.w || 600} ${size}px Inter`; g.fillStyle = o.c || C.white; g.textAlign = o.a || 'left'; g.textBaseline = 'alphabetic';
+  const lines = [];
+  for (const part of String(s).split('\n')) {
+    let cur = '';
+    for (const w of part.split(' ')) {
+      const n = cur ? cur + ' ' + w : w;
+      if (cur && o.max && g.measureText(n).width > o.max) { lines.push(cur); cur = w; } else cur = n;
+    }
+    lines.push(cur);
+  }
+  lines.forEach((l, i) => g.fillText(l, x, y + i * size * 1.25));
+  return y + lines.length * size * 1.25;
+}
+function box(x, y, w, h, r, fill, stroke, lw = 4) {
+  g.beginPath(); g.roundRect(x, y, w, h, r);
+  if (fill) { g.fillStyle = fill; g.fill(); }
+  if (stroke) { g.strokeStyle = stroke; g.lineWidth = lw; g.stroke(); }
+}
+const faded = (a, f) => { if (a <= 0) return; g.save(); g.globalAlpha *= Math.min(1, a); f(); g.restore(); };
+// draw in a design box of w x h, fitted to the middle of a real one
+function fit(x, y, w, h, dw, dh, f) {
+  const k = Math.min(w / dw, h / dh);
+  g.save(); g.translate(x + (w - dw * k) / 2, y + (h - dh * k) / 2); g.scale(k, k); f(); g.restore();
+}
+// a pipe with coolant moving along it
+function pipe(pts, color, t, speed = 90) {
+  const path = () => { g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); };
+  g.save(); g.lineJoin = g.lineCap = 'round';
+  g.strokeStyle = color; g.lineWidth = PIPE; path(); g.stroke();
+  g.strokeStyle = 'rgba(255,255,255,.6)'; g.lineWidth = 5; g.setLineDash([1, 27]); g.lineDashOffset = -t * speed; path(); g.stroke();
+  g.restore();
+}
+function arrow(x0, y0, x1, y1, c, lw = 8) {
+  const a = Math.atan2(y1 - y0, x1 - x0), k = lw * 2.4;
+  g.strokeStyle = g.fillStyle = c; g.lineWidth = lw; g.lineCap = 'butt';
+  g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1 - Math.cos(a) * k, y1 - Math.sin(a) * k); g.stroke();
+  g.beginPath(); g.moveTo(x1, y1); g.lineTo(x1 - k * 1.2 * Math.cos(a - .5), y1 - k * 1.2 * Math.sin(a - .5)); g.lineTo(x1 - k * 1.2 * Math.cos(a + .5), y1 - k * 1.2 * Math.sin(a + .5)); g.closePath(); g.fill();
+}
+function rack(x, y, w, h, t, lit = -1) {
+  box(x, y, w, h, 10, '#0f1c33', DIM);
+  const n = Math.max(3, Math.round(h / 34)), sh = (h - 16) / n;
+  for (let i = 0; i < n; i++) {
+    box(x + 10, y + 10 + i * sh, w - 20, sh - 6, 4, i === lit ? C.orange : '#2a3d63');
+    g.fillStyle = i === lit ? C.bg : (Math.sin(t * 5 + i * 2.3) > 0 ? C.teal : '#3f5680');
+    g.beginPath(); g.arc(x + w - 24, y + 7 + (i + .5) * sh, Math.min(5, sh * .16), 0, 7); g.fill();
+  }
+}
+function fan(x, y, r, angle, c = C.white) {
+  g.save(); g.translate(x, y); g.strokeStyle = DIM; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, r, 0, 7); g.stroke();
+  g.rotate(angle); g.fillStyle = c;
+  for (let i = 0; i < 4; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.ellipse(r * .45, r * .12, r * .4, r * .17, .35, 0, 7); g.fill(); }
+  g.beginPath(); g.arc(0, 0, r * .15, 0, 7); g.fill(); g.restore();
+}
+function cooler(x, y, w, h, angle, on = 1) {
+  box(x, y, w, h, 10, '#2a3d63', DIM);
+  fan(x + w / 2, y + h * .42, Math.min(w, h) * .34, angle, mix('#5f7296', C.white, on));
+  g.strokeStyle = DIM; g.lineWidth = 3;
+  for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x + 14, y + h * .84 + i * 7); g.lineTo(x + w - 14, y + h * .84 + i * 7); g.stroke(); }
+}
+// heat leaving as wavy lines
+function shimmer(x, y, w, h, t, alpha = 1) {
+  g.save(); g.lineWidth = 5; g.lineCap = 'round'; g.strokeStyle = C.orange;
+  for (let i = 0; i < 4; i++) {
+    const p = (t * .55 + i * .25) % 1, cx = x + w * (.14 + .24 * i), y0 = y - p * h * .55;
+    g.globalAlpha = alpha * Math.sin(Math.PI * p) * .85; g.beginPath();
+    for (let k = 0; k <= 12; k++) { const yy = y0 - k * h * .035, xx = cx + 8 * Math.sin(k * .8 + t * 4); k ? g.lineTo(xx, yy) : g.moveTo(xx, yy); }
+    g.stroke();
+  }
+  g.restore();
+}
+const rnd = i => { const v = Math.sin(i * 127.1 + 11.7) * 43758.5453; return v - Math.floor(v); };      // the same scatter on every frame
+function drops(x, y, w, h, t, n = 26) {
+  g.save(); g.fillStyle = '#8fd4e8';
+  for (let i = 0; i < n; i++) {
+    const p = (t * .42 + i * .618) % 1, xx = x + w * rnd(i) + 16 * Math.sin(p * 5 + i), yy = y - p * h;
+    g.globalAlpha = Math.sin(Math.PI * p) * .95; g.beginPath(); g.arc(xx, yy, lerp(8, 2.5, p), 0, 7); g.fill();
+  }
+  g.restore();
+}
+function gauge(x, y, w, h, level, c) {
+  box(x, y, w, h, 12, '#0f1c33', DIM);
+  const hh = Math.max(5, (h - 12) * level);
+  box(x + 6, y + h - 6 - hh, w - 12, hh, Math.min(8, hh / 2), c);
+}
+function chip(x, y, s, glow = 1) {
+  g.strokeStyle = '#7f8fae'; g.lineWidth = s * .035;
+  for (let i = 0; i < 6; i++) { const o = s * (.15 + .14 * i); g.beginPath(); g.moveTo(x + o, y - s * .1); g.lineTo(x + o, y + s * 1.1); g.moveTo(x - s * .1, y + o); g.lineTo(x + s * 1.1, y + o); g.stroke(); }
+  box(x, y, s, s, s * .08, '#22345a', '#7f8fae');
+  box(x + s * .24, y + s * .24, s * .52, s * .52, s * .05, mix('#3a4d74', C.orange, glow));
+}
+function home(x, y, k, lit = 1) {           // x, y: middle of the floor
+  g.save(); g.translate(x, y); g.scale(k, k);
+  g.fillStyle = '#dfe4ea'; g.fillRect(-62, -66, 124, 66);
+  g.fillStyle = '#a8553f'; g.beginPath(); g.moveTo(-80, -64); g.lineTo(0, -118); g.lineTo(80, -64); g.closePath(); g.fill();
+  g.fillStyle = lit ? C.orange : '#7f95ab'; g.fillRect(-42, -48, 30, 26); g.fillRect(12, -48, 30, 26);
+  g.restore();
+}
+const explain = (at, d, f) => pictures.push([at, at + d, (t, al) => { g.save(); g.globalAlpha = al * smooth(.25, .7, t); f(t); g.restore(); }]);
+
+Object.assign(BUILD, {
+  // an evaporative system beside a sealed loop, each with a "water lost" gauge
+  loops(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    explain(at, d, t => {
+      const { x, y, w, h } = STAGE, gp = 28, pw = WIDE ? (w - gp) / 2 : w, ph = WIDE ? h : (h - gp) / 2;
+      const lost = smooth(1.5, d - 1.2, t);
+      [0, 1].forEach(i => {
+        const px = WIDE ? x + i * (pw + gp) : x, py = WIDE ? y : y + i * (ph + gp);
+        box(px, py, pw, ph, 28, '#14233f');
+        fit(px, py, pw, ph, 850, WIDE ? 570 : 421, () => {
+          g.translate(0, WIDE ? 78 : 16);
+          const hot = C.orange, cool = i ? C.teal : '#5fb4d6';
+          txt(i ? s.closed : s.open, 36, WIDE ? -10 : 38, 42, { w: 700, c: i ? C.teal : '#8fd4e8' });
+          rack(44, 150, 126, 190, t);
+          txt('Servers', 107, 382, 30, { a: 'center', c: C.grey });
+          pipe([[177, 190], [420, 190]], hot, t);
+          pipe([[420, 300], [177, 300]], cool, t);
+          txt('warm', 298, 170, 28, { a: 'center', c: hot }); txt('cool', 298, 340, 28, { a: 'center', c: cool });
+          if (i) {
+            shimmer(430, 158, 210, WIDE ? 130 : 95, t);
+            cooler(428, 168, 104, 164, t * 7); cooler(540, 168, 104, 164, t * 7 + 1);
+            txt('Outdoor fans', 536, 382, 30, { a: 'center', c: C.grey });
+          } else {
+            drops(440, 176, 190, WIDE ? 135 : 100, t);
+            g.fillStyle = '#2a3d63'; g.strokeStyle = DIM; g.lineWidth = 4;
+            g.beginPath(); g.moveTo(462, 176); g.lineTo(608, 176); g.lineTo(642, 332); g.lineTo(428, 332); g.closePath(); g.fill(); g.stroke();
+            g.fillStyle = '#5fb4d6'; g.fillRect(437, 298 + 4 * Math.sin(t * 3), 196, 28);
+            txt('Cooling tower', 535, 382, 30, { a: 'center', c: C.grey });
+            const push = 6 * Math.sin(t * 5);
+            arrow(716 + push, 312, 652 + push, 312, '#5fb4d6', 10); txt('refill', 686, 288, 28, { a: 'center', c: '#8fd4e8' });
+          }
+          gauge(732, 128, 60, 204, i ? .03 : .05 + .87 * lost, i ? C.teal : '#5fb4d6');
+          txt('Water lost', 762, 382, 30, { a: 'center', c: C.white });
+        });
+      });
+    });
+  },
+  // a zoom from the campus to one chip, then the whole sealed path out to the fans and back
+  inside(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    const cut = [d * .18, d * .36, d * .62], { x, y, w, h } = STAGE, cx = x + w / 2;
+    const view = (t, a, z, f) => {                    // each view grows as we move in, then hands over to the next
+      const al = (a ? smooth(a - .25, a + .25, t) : 1) * (z < d ? 1 - smooth(z - .25, z + .25, t) : 1);
+      if (al <= 0) return;
+      faded(al, () => { const k = z < d ? lerp(.94, 1.12, clamp((t - a) / (z - a))) + .6 * smooth(z - .3, z + .25, t) : 1;
+        g.translate(cx, y + h * (WIDE ? .38 : .44)); g.scale(k, k); f(t - a); });
+    };
+    explain(at, d, t => {
+      g.save(); g.beginPath(); g.roundRect(x, y, w, h, 28); g.fillStyle = '#14233f'; g.fill(); g.clip();
+      view(t, 0, cut[0], () => {
+        ridge(RIDGE, -900, -200, 1.7, 1, 420, '#1f3152'); g.fillStyle = '#1b2a48'; g.fillRect(-900, 90, 1800, 700);
+        for (const [bx, bw] of [[-390, 250], [-110, 300], [220, 170]]) {
+          box(bx, -40, bw, 140, 6, '#dfe4ea'); g.fillStyle = '#7f95ab';
+          for (let i = 0; i < bw / 50 - 1; i++) g.fillRect(bx + 22 + i * 50, 0, 26, 60);
+        }
+        for (let i = 0; i < 5; i++) cooler(-250 + i * 104, 116, 84, 84, t * 7 + i);
+      });
+      view(t, cut[0], cut[1], () => { for (const i of [-2, -1, 0, 1, 2]) rack(i * 190 - 84, -190, 168, 380, t + i, i ? -1 : 5); });
+      view(t, cut[1], cut[2], u => {
+        chip(-120, -70, 240, 1);
+        const down = smooth(.2, .9, u), py = lerp(-260, -10, down);
+        faded(.93, () => box(-150, py, 300, 120, 14, '#b9794a', '#e0a878'));
+        faded(down, () => {
+          pipe([[-390, py + 60], [-150, py + 60]], C.teal, t, 130); pipe([[150, py + 60], [390, py + 60]], C.orange, t, 130);
+          pipe([[-150, py + 60], [-90, py + 28], [-30, py + 92], [30, py + 28], [90, py + 92], [150, py + 60]], '#e8c7a8', t, 130);
+          txt('cool in', -270, py + 26, 32, { a: 'center', c: C.teal }); txt('warm out', 270, py + 26, 32, { a: 'center', c: C.orange });
+        });
+      });
+      faded(smooth(cut[2] - .1, cut[2] + .4, t), () => {
+        const dia = WIDE ? [x + 20, y + 10, 1210, h - 20] : [x + 10, y + 20, w - 20, 470];
+        fit(...dia, 860, 390, () => {
+          rack(30, 110, 130, 190, t); chip(60, 160, 68, 1);
+          pipe([[167, 150], [352, 150]], C.orange, t); pipe([[352, 260], [167, 260]], C.teal, t);
+          box(360, 100, 130, 210, 12, '#2a3d63', DIM);
+          pipe([[396, 122], [396, 288]], C.orange, t, 60); pipe([[454, 288], [454, 122]], C.teal, t, 60);
+          pipe([[498, 150], [640, 150]], C.orange, t); pipe([[640, 260], [498, 260]], C.teal, t);
+          shimmer(650, 106, 190, 100, t);
+          cooler(648, 118, 92, 176, t * 7); cooler(748, 118, 92, 176, t * 7 + 1);
+          txt('Cold plates\non the chips', 95, 340, 28, { a: 'center' });
+          txt('Heat\nexchanger', 425, 350, 28, { a: 'center' });
+          txt('Outdoor chillers\nand fans', 744, 340, 28, { a: 'center' });
+          txt('coolant loop', 260, 214, 26, { a: 'center', c: C.grey }); txt('sealed loop', 569, 214, 24, { a: 'center', c: C.grey });
+        });
+        if (s.inset) faded(smooth(cut[2] + 1, cut[2] + 1.5, t), () => {
+          const bx = WIDE ? x + 1250 : x + 30, by = WIDE ? y + 40 : y + 540, bw = WIDE ? 440 : w - 60, bh = WIDE ? h - 80 : 296;
+          box(bx, by, bw, bh, 22, C.bg);
+          const tx = WIDE ? bx + 60 : bx + 40, ty = WIDE ? by + 50 : by + 58, tw = 320, th = 190;
+          box(tx, ty, tw, th, 12, '#0f1c33', DIM);
+          g.fillStyle = 'rgba(46,196,169,.38)'; g.fillRect(tx + 6, ty + 26 + 3 * Math.sin(t * 3), tw - 12, th - 34);
+          for (let i = 0; i < 5; i++) box(tx + 30 + i * 54, ty + 48, 34, th - 66, 5, '#2a3d63', '#7f8fae', 3);
+          g.fillStyle = 'rgba(240,240,240,.6)';
+          for (let i = 0; i < 12; i++) { const p = (t * .5 + i * .37) % 1; g.beginPath(); g.arc(tx + 20 + (i * 71) % (tw - 40), ty + th - 14 - p * (th - 50), 4, 0, 7); g.fill(); }
+          if (WIDE) txt(s.inset, bx + bw / 2, by + 312, 34, { a: 'center', max: bw - 60 });
+          else txt(s.inset, tx + tw + 40, by + 104, 34, { max: bw - tw - 110 });
+        });
+      });
+      g.restore();
+      // the caption for each view
+      const cap = [[0, cut[0], s.steps[0]], [cut[0], cut[1], s.steps[1]], [cut[1], cut[2], s.steps[2]]];
+      for (const [a, z, c] of cap) faded((a ? smooth(a, a + .4, t) : 1) * (1 - smooth(z - .25, z, t)), () => {
+        g.font = '700 42px Inter'; const max = w - 160, tw = Math.min(max, g.measureText(c).width), two = g.measureText(c).width > max;
+        box(cx - tw / 2 - 40, y + h - (two ? 158 : 106), tw + 80, two ? 134 : 82, 20, C.bg); txt(c, cx, y + h - (two ? 104 : 50), 42, { w: 700, a: 'center', max });
+      });
+    });
+  },
+  // a cool night on fans alone, then a hot afternoon with the chillers on and the power meter up
+  seasons(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    const T = d * .36, TD = 1.8;
+    explain(at, d, t => {
+      const { x, y, w, h } = STAGE, q = smooth(T, T + TD, t), on = smooth(T + TD - .5, T + TD + .4, t);
+      const sw = WIDE ? 1130 : w, sh = WIDE ? h : 500, k = WIDE ? 1.25 : 1, gy = y + sh - 24;
+      sky(x, y, sw, sh, 1 - q, t, g.globalAlpha, false);
+      const spin = t * 4 + 5 * Math.max(0, t - T - TD) * on;
+      g.save(); g.translate(x + sw / 2, gy); g.scale(k, k);
+      box(-410, -170, 250, 170, 6, mix('#26375a', '#dfe4ea', q)); g.fillStyle = mix(C.orange, '#7f95ab', q);
+      for (let i = 0; i < 4; i++) g.fillRect(-388 + i * 56, -130, 30, 60);
+      for (let i = 0; i < 3; i++) cooler(-140 + i * 90, -112, 82, 112, spin + i, 1);
+      const shake = on * 2 * Math.sin(t * 40);
+      for (let i = 0; i < 2; i++) {
+        const bx = 156 + i * 130 + shake;
+        box(bx, -132, 118, 132, 10, '#2a3d63', DIM); box(bx + 18, -108, 82, 46, 8, mix('#1b2a48', C.orange, on));
+        g.fillStyle = on > .5 ? C.teal : DIM; g.beginPath(); g.arc(bx + 59, -32, 11, 0, 7); g.fill();
+      }
+      shimmer(-140, -118, 262, 90, t, .5 + .5 * q); shimmer(160, -138, 240, 100, t, on);
+      const tag = (v, cx, c) => { box(cx - 104, -232, 208, 48, 24, C.bg); txt(v, cx, -198, 28, { a: 'center', w: 700, c }); };
+      tag('Fans: on', -9, C.white); tag(on > .5 ? 'Chillers: on' : 'Chillers: off', 280, on > .5 ? C.orange : C.white);
+      g.restore();
+      txt(q < .5 ? s.cool : s.hot, x + 40, y + 66, 46, { w: 700, c: q < .5 ? C.white : mix(C.white, C.bg, smooth(.5, .8, q)) });
+      const level = .24 + .4 * on + .012 * Math.sin(t * 6);
+      const c = mix(C.teal, C.orange, on);
+      if (WIDE) {
+        const mx = x + sw + 50;
+        gauge(mx, y, 90, h, level, c);
+        let yy = txt('Electricity for cooling', mx + 130, y + 46, 40, { w: 700, max: 380 });
+        faded(smooth(T + TD + .8, T + TD + 1.3, t), () => txt(s.note, mx + 130, yy + 60, 38, { c: C.teal, max: 390 }));
+      } else {
+        txt('Electricity for cooling', x, y + 574, 38, { w: 700 });
+        box(x, y + 600, w, 60, 14, '#0f1c33', DIM); box(x + 6, y + 606, (w - 12) * level, 48, 10, c);
+        faded(smooth(T + TD + .8, T + TD + 1.3, t), () => txt(s.note, x + w / 2, y + 738, 42, { a: 'center', c: C.teal, max: w - 60 }));
+      }
+    });
+  },
+  // a tank that fills to one amount, then a second amount marked as a slice of the same tank, to scale
+  tank(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    explain(at, d, t => {
+      const { x, y, w, h } = STAGE, T = d * .5;
+      const tw = WIDE ? 560 : 360, tx = WIDE ? x + 120 : x, ty = y + (WIDE ? 20 : 6), th = y + h - 6 - ty, ix = tx + 10, iw = tw - 20, base = ty + th - 10, full = th - 44;
+      const f = smooth(.8, .8 + d * .26, t), part = smooth(T, T + .8, t), hh = full * f, sl = full * s.slice.value / s.full.value;
+      box(tx, ty, tw, th, 26, '#0f1c33', DIM, 5);
+      g.save(); g.beginPath(); g.roundRect(ix, ty + 10, iw, th - 20, 18); g.clip();
+      const surface = (top, bottom, c, amp) => {
+        g.fillStyle = c; g.beginPath(); g.moveTo(ix, bottom);
+        for (let i = 0; i <= 24; i++) g.lineTo(ix + iw * i / 24, top + amp * Math.sin(i * .7 + t * 4));
+        g.lineTo(ix + iw, bottom); g.fill();
+      };
+      if (f > 0) surface(base - hh, base + 10, mix(C.teal, '#1f7f78', part), 5);
+      if (part > 0) faded(part, () => { g.fillStyle = C.orange; g.fillRect(ix, base - sl, iw, sl + 10); });
+      g.restore();
+      const lx = tx + tw + (WIDE ? 110 : 44), lw = x + w - lx, big = WIDE ? 84 : 60, small = WIDE ? 38 : 34;
+      const mark = (yy, c) => { g.strokeStyle = c; g.lineWidth = 5; g.beginPath(); g.moveTo(tx + tw + 8, yy); g.lineTo(lx - 14, yy); g.stroke(); };
+      faded(smooth(.6, 1, t), () => {
+        mark(base - full, C.teal);
+        const yy = txt(fmt(s.full.value * f, places(s.full.value)) + ' ' + s.unit, lx, base - full + big * .36, big, { w: 700, c: C.teal, max: lw });
+        txt(s.full.label, lx, yy - (WIDE ? 24 : 10), small, { w: 500, max: lw });
+      });
+      faded(part, () => {
+        const top = base - sl - (WIDE ? 122 : 190);
+        g.strokeStyle = C.orange; g.lineWidth = 5; g.beginPath(); g.moveTo(tx + tw + 8, base - sl / 2); g.lineTo(lx - 24, base - sl / 2); g.lineTo(lx - 24, top - big * .6); g.stroke();
+        const yy = txt(fmt(s.slice.value, places(s.slice.value)) + ' ' + s.unit, lx, top, big, { w: 700, c: C.orange, max: lw });
+        txt(s.slice.label, lx, yy - (WIDE ? 24 : 10), small, { w: 500, max: lw });
+      });
+    });
+  },
+  // each part of the cooling system lights up with the rule that covers it
+  chain(b, r, s, at, d) {
+    words(b, 'h2', s.title, at + .15);
+    const every = Math.min(1.7, (d - 3) / s.parts.length);
+    const ICON = {
+      water(t, on) {
+        g.fillStyle = mix('#2a3d63', '#5fb4d6', on); g.beginPath(); g.moveTo(0, -58); g.bezierCurveTo(14, -22, 46, 0, 46, 26); g.arc(0, 26, 46, 0, Math.PI); g.bezierCurveTo(-46, 0, -14, -22, 0, -58); g.fill();
+      },
+      loop(t, on) { pipe([[-58, -44], [58, -44], [58, 50], [-58, 50], [-58, -44]], mix(DIM, C.teal, on), on ? t : 0); chip(-24, -21, 48, on); },
+      fans(t, on) { cooler(-64, -52, 60, 104, on ? t * 7 : 0, on); cooler(4, -52, 60, 104, on ? t * 7 + 1 : 1, on); },
+      home(t, on) { faded(.35 + .65 * on, () => home(0, 58, .78, on > .5)); },
+      total(t, on) { gauge(-34, -60, 68, 122, .2 * on, C.teal); },
+    };
+    explain(at, d, t => {
+      const { x, y, w, h } = STAGE, n = s.parts.length, step = WIDE ? w / n : h / n, R = WIDE ? 104 : 74;
+      const pos = i => WIDE ? [x + step * (i + .5), y + 124] : [x + 84, y + step * (i + .5)];
+      for (let i = 0; i < n - 1; i++) {
+        const [ax, ay] = pos(i), [bx, by] = pos(i + 1), lit = t > 1 + (i + 1) * every;
+        pipe(WIDE ? [[ax + R + 10, ay], [bx - R - 10, by]] : [[ax, ay + R + 8], [bx, by - R - 8]], lit ? C.teal : '#2a3d63', lit ? t : 0, 60);
+      }
+      s.parts.forEach((p, i) => {
+        const [px, py] = pos(i), on = smooth(1 + i * every, 1.4 + i * every, t);
+        g.beginPath(); g.arc(px, py, R * (1 + .07 * Math.sin(Math.PI * on)), 0, 7); g.fillStyle = '#14233f'; g.fill(); g.strokeStyle = mix('#2a3d63', C.orange, on); g.lineWidth = 6; g.stroke();
+        g.save(); g.translate(px, py); g.scale(R / 100, R / 100); ICON[p.icon](t, on); g.restore();
+        const o = WIDE ? { a: 'center', max: step - 30 } : { max: w - 200 };
+        const lx = WIDE ? px : x + 200, ly = WIDE ? py + R + 66 : py - 34;
+        let ry = ly;
+        faded(.35 + .65 * on, () => ry = txt(p.name, lx, ly, WIDE ? 36 : 34, { ...o, c: mix(C.grey, C.orange, on), w: 700 }));
+        faded(on, () => txt(p.rule, lx, ry + (WIDE ? 12 : 6), WIDE ? 35 : 38, o));
+      });
+    });
+  },
+});
+
+let at = 0;
+SPEC.scenes.forEach((s, i) => {
+  const d = s.dur + (i === SPEC.scenes.length - 1 ? DUR : 0);    // the last scene stays up through "hold"
+  const sc = el(root, 'scene'), b = el(sc, 'body');
+  if (s.badge) rise(el(b, 'badge', s.badge), at);
+  const whole = ['loops', 'inside', 'seasons', 'tank', 'chain'].includes(s.type);      // these use the full stage
+  if (WIDE && whole) b.classList.add('top');
+  BUILD[s.type](b, WIDE && !whole && s.type !== 'end' ? el(sc, 'body right') : b, s, at, s.dur);
+  if (WIDE && s.type === 'end') b.classList.add('mid');
+  if (s.source) tl.fromTo(el(sc, 'src', (s.illustration ? 'Illustration, not to scale. ' : '') + 'Source: ' + s.source), { opacity: 0 }, { opacity: 1, duration: .4 }, at + .3);
+  tl.set(sc, { opacity: 1 }, at);
+  if (i < SPEC.scenes.length - 1) tl.to(sc, { opacity: 0, duration: .25, ease: 'power1.in' }, at + d - .25);
+  // a picture on the last scene runs through the hold too
+  for (const p of pictures) if (p[0] === at) p[1] = at + d;
+  at += s.dur;
+});
+document.getElementById('draft').textContent = SPEC.draft || '';
+
+const clock = { t: 0 };
+function draw() {
+  const t = clock.t;
+  ground(t);
+  for (const [a, z, f] of pictures) if (t >= a && t < z) f(t - a, clamp((z - t) / .25));
+}
+draw();
+if (document.fonts) document.fonts.ready.then(draw);
+tl.to(clock, { t: DUR, duration: DUR, ease: 'none', onUpdate: draw }, 0);
+window.__timelines = window.__timelines || {};
+window.__timelines["main"] = tl;
+})();
+</script>
+</div>
+</body></html>
