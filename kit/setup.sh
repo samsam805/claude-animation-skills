@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # One-time setup for the animation skills: checks ffmpeg and Node, installs three.js + Playwright into kit/node_modules,
-# fetches GSAP and warms up HyperFrames. Safe to run again.
+# copies GSAP into kit/vendor and warms up HyperFrames. Safe to run again.
 #   bash kit/setup.sh            # enough for every quick skill and the two engines' pictures
 #   bash kit/setup.sh --voice    # also makes kit/.venv with the free voice (Kokoro) and word timings (Parakeet), ~1 GB of models
 # Set ANIM_IPV4=1 to force IPv4 downloads (it is switched on by itself when IPv6 turns out to stall).
 set -euo pipefail
+export HYPERFRAMES_NO_TELEMETRY=1 HYPERFRAMES_NO_UPDATE_CHECK=1      # no usage reports
 KIT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 say() { printf '\033[1m%s\033[0m\n' "$*"; }
 TMP="$(mktemp -d)"
@@ -82,8 +83,7 @@ install_browsers || echo "  could not unzip the browsers here; handing over to P
 
 mkdir -p "$KIT/vendor"
 if [ ! -s "$KIT/vendor/gsap.min.js" ]; then
-  say "fetching GSAP"
-  fetch "$KIT/vendor/gsap.min.js" https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js
+  cp "$KIT/node_modules/gsap/dist/gsap.min.js" "$KIT/vendor/gsap.min.js"      # from npm, checked against package-lock.json
 fi
 
 say "warming up HyperFrames (first run downloads it)"

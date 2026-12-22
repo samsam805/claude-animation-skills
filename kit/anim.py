@@ -59,14 +59,15 @@ def load_spec(path, defaults):
     return spec
 
 
-def prepare(template, spec, dur, work, three=False):
+def prepare(template, spec, dur, work, three=False, size=(W, H)):
     """writes the render folder: index.html with the spec filled in, fonts, GSAP and (if needed) three.js"""
     if work.exists():
         shutil.rmtree(work)
     work.mkdir(parents=True)
     html = Path(template).read_text(encoding='utf-8')
     data = json.dumps(spec, ensure_ascii=False).replace('</', '<\\/')
-    (work / 'index.html').write_text(html.replace('__SPEC__', data).replace('__DURATION__', f'{dur:.3f}'), encoding='utf-8')
+    (work / 'index.html').write_text(html.replace('__SPEC__', data).replace('__DURATION__', f'{dur:.3f}')
+                                      .replace('__W__', str(size[0])).replace('__H__', str(size[1])), encoding='utf-8')
     for f in (KIT / 'fonts').glob('*.woff2'):
         link(f, work / 'fonts' / f.name)
     link(KIT / 'vendor' / 'gsap.min.js', work / 'vendor' / 'gsap.min.js')
@@ -79,8 +80,9 @@ def prepare(template, spec, dur, work, three=False):
 
 def hyperframes(*args):
     npx = shutil.which('npx') or 'npx'      # Windows: npx is npx.cmd, CreateProcess can't find a bare 'npx'
+    env = {'HYPERFRAMES_NO_TELEMETRY': '1', 'HYPERFRAMES_NO_UPDATE_CHECK': '1', **os.environ}      # no usage reports
     return subprocess.run([npx, '--yes', HYPERFRAMES, *map(str, args)],
-                          capture_output=True, text=True, errors='replace')
+                          capture_output=True, text=True, errors='replace', env=env)
 
 
 def render(work, out):
@@ -106,8 +108,12 @@ def snapshots(work, times, out_dir):
     print(f'wrote {len(shots)} snapshots to {out_dir}')
 
 
-def sheet(video, out, n=6):
-    """contact sheet of a finished video; the red frame is the part Instagram leaves uncovered"""
+def sheet(video, out, n=6, size=(W, H)):
+    """contact sheet of a finished video; on 9:16 the red frame is the part Instagram leaves uncovered"""
+    if size != (W, H):
+        run(['ffmpeg', '-v', 'error', '-y', '-i', video, '-vf', f'fps={n / duration(video):.5f},scale=480:-2,tile=3x{-(-n // 3)}',
+             '-frames:v', '1', out])
+        return
     tw, th = 270, 480
     k = tw / W
     draw = (f'drawbox=x={SAFE_SIDE * k:.0f}:y={SAFE_TOP * k:.0f}:w={(W - 2 * SAFE_SIDE) * k:.0f}:'
@@ -121,7 +127,7 @@ def still(video, t, out):
     run(['ffmpeg', '-v', 'error', '-y', '-ss', f'{t:.3f}', '-i', video, '-frames:v', '1', out])
 
 
-def build(template, defaults, duration=lambda spec: 4.0, three=False, check=None):
+def build(template, defaults, duration=lambda spec: 4.0, three=False, check=None, size=lambda spec: (W, H)):
     """the whole builder CLI:  build.py <spec.json> [--snap 1.5,3.2]  ->  <spec>.mp4 + <spec>.sheet.jpg"""
     args = sys.argv[1:]
     if not args or args[0] in ('-h', '--help'):
@@ -141,13 +147,13 @@ def build(template, defaults, duration=lambda spec: 4.0, three=False, check=None
     if spec.get('template'):                      # a customised copy of the skill's template, next to the spec
         template = (spec_path.parent / spec['template']).resolve()
     work = spec_path.parent / '.work' / out.stem
-    prepare(template, spec, dur, work, three)
+    prepare(template, spec, dur, work, three, size(spec))
     if snap:
         snapshots(work, snap, out.with_suffix('.snaps'))
         return
     render(work, out)
     sh = out.with_suffix('.sheet.jpg')
-    sheet(out, sh)
+    sheet(out, sh, size=size(spec))
     print(f'done: {out}\nsheet: {sh}')
 
 

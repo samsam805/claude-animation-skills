@@ -4,6 +4,7 @@
 param([switch]$Voice)
 $ErrorActionPreference = 'Stop'
 $KIT = $PSScriptRoot
+$env:HYPERFRAMES_NO_TELEMETRY = '1'; $env:HYPERFRAMES_NO_UPDATE_CHECK = '1'      # no usage reports
 function Say($m) { Write-Host $m -ForegroundColor Cyan }
 function Refresh-Path { $env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User') }
 Refresh-Path
@@ -41,8 +42,7 @@ try {
 
   New-Item -ItemType Directory -Force "$KIT\vendor" | Out-Null
   if (-not (Test-Path "$KIT\vendor\gsap.min.js") -or (Get-Item "$KIT\vendor\gsap.min.js").Length -eq 0) {
-    Say 'fetching GSAP'
-    curl.exe -fsSL https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js -o "$KIT\vendor\gsap.min.js"
+    Copy-Item "$KIT\node_modules\gsap\dist\gsap.min.js" "$KIT\vendor\gsap.min.js"
   }
   Say 'warming up HyperFrames'
   npx --yes hyperframes@0.8.34 --version 2>$null | Out-Null
